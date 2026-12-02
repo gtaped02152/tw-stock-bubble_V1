@@ -1,6 +1,12 @@
 name: Update Taiwan Stock Post-Close Data
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'scripts/update_data.py'
+      - '.github/workflows/update_postclose.yml'
   schedule:
     # 台灣時間週一至週五 14:40 (UTC 06:40) 與 16:20 (UTC 08:20，含外資與三大法人)
     - cron: '40 6 * * 1-5'
@@ -11,6 +17,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: update-tw-stock-data
+  cancel-in-progress: false
 
 jobs:
   update-data:
