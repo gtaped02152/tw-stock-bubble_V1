@@ -560,4 +560,94 @@ def main():
 
             for i in range(len(closes)):
                 c_val, v_val = float(closes[i]), float(vols[i])
-                if not (math
+                if not (math.isfinite(c_val) and math.isfinite(v_val)):
+                    continue
+                d_str = dates[i]
+                sec_daily_turnover[d_str] = sec_daily_turnover.get(d_str, 0.0) + (c_val * v_val) / 1e8
+
+            last_close = round(float(closes[-1]), 2)
+            prev_c = float(closes[-2])
+            chg_pct = round(((last_close - prev_c) / prev_c) * 100, 2) if prev_c else 0.0
+            last_amt_b = round((last_close * float(vols[-1])) / 1e8, 2)
+
+            inst_info = inst_map.get(code, {})
+            tdcc_info = tdcc_map.get(code, {})
+
+            stocks_out.append({
+                "ex": mkt,
+                "code": code,
+                "name": name,
+                "close": last_close,
+                "prevClose": round(prev_c, 2),
+                "chgPct": chg_pct,
+                "turnoverBillion": last_amt_b,
+                "foreignNetLots": inst_info.get("foreign", None),
+                "instNetLots": inst_info.get("inst", None),
+                "retail100Lots": tdcc_info.get("retail100Lots", None),
+                "retail100Pct": tdcc_info.get("retail100Pct", None),
+                "retail100Diff": tdcc_info.get("retail100Diff", None),
+                "major400Lots": tdcc_info.get("major400Lots", None),
+                "major400Pct": tdcc_info.get("major400Pct", None),
+                "major400Diff": tdcc_info.get("major400Diff", None)
+            })
+
+        sorted_dates = sorted(sec_daily_turnover.keys())
+        turnovers = [sec_daily_turnover[d] for d in sorted_dates]
+        if not turnovers:
+            continue
+
+        today_amt = round(turnovers[-1], 2)
+        prev4_sum = round(sum(turnovers[-5:-1]), 2) if len(turnovers) >= 5 else round(sum(turnovers[:-1]), 2)
+        avg5 = sum(turnovers[-5:]) / min(5, len(turnovers))
+        avg20 = sum(turnovers[-20:]) / min(20, len(turnovers))
+        accel_y = round(avg5 - avg20, 2)
+
+        intraday_scores = compute_sector_intraday_5m(sec["stocks"], intraday_map, effective_intraday_date)
+
+        sectors_out.append({
+            "id": sec["id"],
+            "name": sec["name"],
+            "market": sec["market"],
+            "turnoverBillion": today_amt,
+            "avg5": round(avg5, 2),
+            "avg20": round(avg20, 2),
+            "prev4Sum": prev4_sum,
+            "y": accel_y,
+            "intraday5m": intraday_scores,
+            "stocks": stocks_out
+        })
+
+    avg_all_today = sum(s["turnoverBillion"] for s in sectors_out) / len(sectors_out) if sectors_out else 1.0
+    for s in sectors_out:
+        s["x"] = round(((s["turnoverBillion"] - avg_all_today) / avg_all_today) * 100, 1)
+
+    output = {
+        "generatedAt": datetime.now(TW_TZ).strftime("%Y-%m-%d %H:%M:%S CST"),
+        "dataDate": latest_date,
+        "instDate": inst_date,
+        "tdccDate": tdcc_date,
+        "tdccPrevDate": tdcc_prev_date,
+        "intradayDate": effective_intraday_date,
+        "intradaySlots": SLOT_LABELS_5M,
+        "taiexSource": taiex_source,
+        "taiex": {
+            "close": latest_taiex["close"],
+            "high": latest_taiex["high"],
+            "low": latest_taiex["low"],
+            "diff": latest_taiex["diff"],
+            "pct": taiex_pct,
+            "todayAvg": today_avg,
+            "todayAvgSource": "((最高-最低)/2)+最低"
+        },
+        "history30d": history_30d,
+        "sectors": sectors_out
+    }
+
+    os.makedirs("data", exist_ok=True)
+    with open("data/market_data.json", "w", encoding="utf-8") as f:
+        json.dump(output, f, ensure_ascii=False, indent=2, allow_nan=False)
+    print(f"Updated data/market_data.json ({latest_date}, {len(sectors_out)} sectors, dayAvg: {today_avg})")
+
+
+if __name__ == "__main__":
+    main()
