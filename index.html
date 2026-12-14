@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>台股實盤資金泡泡圖（14細分族群 × 四大籌碼明細）</title>
+  <title>台股實盤資金泡泡圖（18細分族群 × 四大籌碼明細）</title>
   <style>
     :root {
       --bg: #070b14;
@@ -52,6 +52,7 @@
     }
     .up { color: #f87171; font-weight: 700; }
     .down { color: #34d399; font-weight: 700; }
+    .flat { color: #cbd5e1; font-weight: 700; }
     .btn {
       background: var(--card); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.4);
       padding: 4px 10px; border-radius: 6px; font-size: 0.74rem; font-weight: 700; cursor: pointer;
@@ -77,7 +78,7 @@
     .box-title { font-size: 0.94rem; font-weight: 800; }
     .box-sub { font-size: 0.73rem; color: var(--muted); }
     .canvas-wrap {
-      position: relative; width: 100%; height: 360px;
+      position: relative; width: 100%; height: 370px;
       background: radial-gradient(circle at 50% 45%, #131d33 0%, #080d18 100%);
       border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.15); overflow: hidden;
     }
@@ -112,10 +113,13 @@
       padding: 10px; font-size: 0.8rem; font-variant-numeric: tabular-nums;
       display: flex; flex-direction: column; gap: 7px;
     }
-    .st-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .st-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
     .ex-tag {
       font-size: 0.65rem; padding: 1px 5px; border-radius: 4px; margin-left: 5px;
       background: rgba(148, 163, 184, 0.18); color: #cbd5e1; font-weight: 600;
+    }
+    .price-box {
+      display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; justify-content: flex-end;
     }
     .chip-grid {
       display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
@@ -144,7 +148,7 @@
     .heat-list { display: flex; flex-direction: column; gap: 6px; }
     .heat-row { display: flex; align-items: center; gap: 8px; }
     .heat-name {
-      width: 78px; flex: 0 0 78px; font-size: 0.75rem; font-weight: 700;
+      width: 96px; flex: 0 0 96px; font-size: 0.74rem; font-weight: 700;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
     }
     .heat-name.selected { color: var(--gold); }
@@ -193,7 +197,7 @@
 <header>
   <div class="top-bar">
     <div class="top-row">
-      <div class="app-title">台股實盤資金泡泡圖（14細分族群）</div>
+      <div class="app-title">台股實盤資金泡泡圖（18細分族群）</div>
       <div style="display:flex; align-items:center; gap:6px;">
         <span class="pill pill-close" id="statusPill">載入實盤資料中...</span>
         <button class="btn" onclick="openConfig()">⚙️ 即時源</button>
@@ -220,7 +224,7 @@
   <section class="card-box">
     <div class="box-head">
       <div>
-        <div class="box-title" id="bubbleTitle">1. 資金流向熱力泡泡圖（上市櫃合併 14 族群）</div>
+        <div class="box-title" id="bubbleTitle">1. 資金流向熱力泡泡圖（上市櫃合併 18 族群）</div>
         <div class="box-sub">橫軸：相對平均成交偏離(%)｜縱軸：5日均−20日均加速度(億)｜圓圈：成交規模(億)</div>
       </div>
       <button class="btn" onclick="pollLiveWorker(true)">🔄 手動同步即時</button>
@@ -232,7 +236,7 @@
     <div class="rank-grid" id="rankGrid"></div>
   </section>
 
-  <!-- 2. 細分大類成分股明細（外資 / 三大法人 / 100張↓散戶 / 400張↑大戶） -->
+  <!-- 2. 細分大類成分股明細（含現價、漲跌數字+百分比、外資/法人/散戶/大戶） -->
   <section class="card-box" id="stockSection">
     <div class="box-head">
       <div>
@@ -263,7 +267,7 @@
     </div>
     <div class="heat-inspect" id="heatInspect"></div>
     <div class="heat-axis">
-      <span style="width:78px; flex:0 0 78px;">族群 \ 時間</span>
+      <span style="width:96px; flex:0 0 96px;">族群 \ 時間</span>
       <div class="heat-axis-labels" id="heatAxisLabels"></div>
     </div>
     <div class="heat-list" id="heatList"></div>
@@ -305,7 +309,7 @@
       <button class="btn" onclick="closeConfig()">✕</button>
     </div>
     <div style="font-size:0.76rem; color:var(--muted);">
-      已預設為你的即時轉發網址，盤中 09:00–13:30 每 60 秒自動抓取最新高低點計算當日均價與族群資金流向。
+      已預設為你的即時轉發網址，盤中 09:00–13:30 每 60 秒自動抓取最新價量與當日均價。
     </div>
     <input type="text" id="workerInput" />
     <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -329,15 +333,20 @@
 
   let postCloseData = null;
   let liveSectors = [];
-  let liveTaiexPoint = null;  // 盤中即時 { date, close, high, low, diff, dayAvg }
+  let liveTaiexPoint = null;
   let currentTodayAvg = null;
-  let selectedId = "fab";
+  let selectedId = "ai_power";
   let heatViewMode = "FULL";
   let bubbleHits = [];
   let thirtyHits = [];
   let prev5mSnapshot = null;
 
+  function isPositiveNum(v) {
+    return typeof v === "number" && Number.isFinite(v) && v > 0;
+  }
+
   function calcDayAvg(high, low) {
+    if (!isPositiveNum(high) || !isPositiveNum(low)) return null;
     return +(((high - low) / 2) + low).toFixed(2);
   }
 
@@ -400,7 +409,7 @@
 
   function formatSignedLots(n) {
     if (n === null || n === undefined) return `<span style="color:var(--muted);">--</span>`;
-    const cls = n > 0 ? "up" : (n < 0 ? "down" : "");
+    const cls = n > 0 ? "up" : (n < 0 ? "down" : "flat");
     const sign = n > 0 ? "+" : "";
     return `<span class="${cls}">${sign}${Number(n).toLocaleString()} 張</span>`;
   }
@@ -426,13 +435,8 @@
 
       if (postCloseData.taiex) {
         const t = postCloseData.taiex;
-        if (typeof t.high === "number" && typeof t.low === "number") {
-          currentTodayAvg = calcDayAvg(t.high, t.low);
-        } else if (typeof t.todayAvg === "number") {
-          currentTodayAvg = t.todayAvg;
-        } else {
-          currentTodayAvg = null;
-        }
+        const avgFromHL = calcDayAvg(t.high, t.low);
+        currentTodayAvg = avgFromHL !== null ? avgFromHL : (isPositiveNum(t.todayAvg) ? t.todayAvg : null);
       }
 
       clearError();
@@ -454,9 +458,9 @@
 
   function updateTopAvgChip() {
     const el = document.getElementById("topTodayAvg");
-    el.textContent = currentTodayAvg !== null
+    el.textContent = isPositiveNum(currentTodayAvg)
       ? `當日均價：${Number(currentTodayAvg).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-      : "當日均價：待更新";
+      : "當日均價：無高低資料";
   }
 
   function renderHeaderFromPostClose() {
@@ -470,7 +474,7 @@
     document.getElementById("taiexVal").textContent = Number(t.close).toLocaleString("en-US", { minimumFractionDigits: 2 });
     const chgEl = document.getElementById("taiexChg");
     chgEl.textContent = ` ${t.diff >= 0 ? "+" : ""}${t.diff.toFixed(2)} (${t.pct >= 0 ? "+" : ""}${t.pct.toFixed(2)}%)`;
-    chgEl.className = t.diff >= 0 ? "up" : "down";
+    chgEl.className = t.diff > 0 ? "up" : (t.diff < 0 ? "down" : "flat");
     updateTopAvgChip();
     document.getElementById("metaTime").textContent = `來源：${postCloseData.taiexSource}｜更新：${postCloseData.generatedAt}`;
     document.getElementById("bubbleTitle").textContent = `1. 資金流向熱力泡泡圖（資料日：${postCloseData.dataDate}）`;
@@ -490,16 +494,18 @@
     try {
       const res = await fetch(WORKER_URL, { cache: "no-store" });
       const data = await res.json();
-      if (!data.ok || !data.twse) throw new Error(data.error || "Worker 回傳無效資料");
+      if (!data.ok || !data.twse || !isPositiveNum(data.twse.price)) {
+        throw new Error(data.error || "Worker 回傳無效大盤報價");
+      }
 
       const twse = data.twse;
       const dRaw = twse.date;
       const isoDate = dRaw.length === 8 ? `${dRaw.slice(0,4)}-${dRaw.slice(4,6)}-${dRaw.slice(6,8)}` : getTaiwanNow().toLocaleDateString("sv-SE");
 
-      const high = typeof twse.high === "number" && twse.high > 0 ? twse.high : twse.price;
-      const low = typeof twse.low === "number" && twse.low > 0 ? twse.low : twse.price;
+      const high = isPositiveNum(twse.high) ? twse.high : null;
+      const low = isPositiveNum(twse.low) ? twse.low : null;
       const liveDayAvg = calcDayAvg(high, low);
-      currentTodayAvg = liveDayAvg;
+      if (liveDayAvg !== null) currentTodayAvg = liveDayAvg;
 
       liveTaiexPoint = {
         date: isoDate,
@@ -517,9 +523,11 @@
       document.getElementById("taiexVal").textContent = Number(twse.price).toLocaleString("en-US", { minimumFractionDigits: 2 });
       const chgEl = document.getElementById("taiexChg");
       chgEl.textContent = ` ${twse.diff >= 0 ? "+" : ""}${twse.diff.toFixed(2)} (${twse.pct >= 0 ? "+" : ""}${twse.pct.toFixed(2)}%)`;
-      chgEl.className = twse.diff >= 0 ? "up" : "down";
+      chgEl.className = twse.diff > 0 ? "up" : (twse.diff < 0 ? "down" : "flat");
       updateTopAvgChip();
-      document.getElementById("metaTime").textContent = `TWSE MIS 即時同步：${isoDate} ${twse.time}（高 ${high.toFixed(2)} / 低 ${low.toFixed(2)}）`;
+
+      const hlText = (high && low) ? `高 ${high.toFixed(2)} / 低 ${low.toFixed(2)}` : `${data.count || 0} 檔同步`;
+      document.getElementById("metaTime").textContent = `TWSE MIS 即時同步：${isoDate} ${twse.time}（${hlText}）`;
 
       if (postCloseData && postCloseData.sectors) {
         const quotes = data.quotes || {};
@@ -527,11 +535,17 @@
           let totalLiveAmt = 0;
           const updatedStocks = sec.stocks.map(st => {
             const q = quotes[st.code];
-            if (!q) return st;
+            // 單檔若未回傳或價<=0，保留原本有效數值，避免盤中漏掉資料
+            if (!q || !isPositiveNum(q.price)) {
+              totalLiveAmt += (Number(st.turnoverBillion) || 0);
+              return st;
+            }
             totalLiveAmt += q.turnoverBillion;
             return {
               ...st,
               close: q.price,
+              prevClose: q.prev,
+              chg: q.diff,
               chgPct: q.pct,
               turnoverBillion: q.turnoverBillion
             };
@@ -548,7 +562,7 @@
 
         const avgAll = liveSectors.reduce((a, s) => a + s.turnoverBillion, 0) / (liveSectors.length || 1);
         liveSectors.forEach(s => {
-          s.x = +(((s.turnoverBillion - avgAll) / avgAll) * 100).toFixed(1);
+          s.x = avgAll > 0 ? +(((s.turnoverBillion - avgAll) / avgAll) * 100).toFixed(1) : 0;
         });
 
         if (isMarketHours()) {
@@ -655,7 +669,7 @@
     const drawOrder = [...liveSectors].sort((a, b) => b.turnoverBillion - a.turnoverBillion);
     drawOrder.forEach(s => {
       const cx = toX(s.x), cy = toY(s.y);
-      const r = 14 + Math.sqrt(s.turnoverBillion / maxAmt) * 24;
+      const r = 13 + Math.sqrt(s.turnoverBillion / maxAmt) * 23;
       const q = getQuad(s.x, s.y);
       const isSel = s.id === selectedId;
 
@@ -664,9 +678,9 @@
       ctx.lineWidth = isSel ? 3 : 1.3;
       ctx.strokeStyle = isSel ? "#fde047" : q.color; ctx.stroke();
 
-      ctx.fillStyle = "#fff"; ctx.font = "bold 9.5px sans-serif"; ctx.textAlign = "center";
+      ctx.fillStyle = "#fff"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center";
       ctx.fillText(s.name, cx, cy - 1);
-      ctx.fillStyle = "#fef08a"; ctx.font = "9px sans-serif";
+      ctx.fillStyle = "#fef08a"; ctx.font = "8.5px sans-serif";
       ctx.fillText(Math.round(s.turnoverBillion) + "億", cx, cy + 10);
 
       bubbleHits.push({ sector: s, cx, cy, r, quad: q });
@@ -694,7 +708,7 @@
   }
 
   // =========================================================================
-  // 4. 成分股明細：外資 / 三大法人 / 100張↓散戶 / 400張↑大戶
+  // 4. 成分股明細：新增「當下漲跌數字」＋百分比＋四大籌碼
   // =========================================================================
   function renderStocks() {
     document.getElementById("sectorScroll").innerHTML = liveSectors.map(s =>
@@ -714,8 +728,21 @@
 
     const sortedStocks = [...sec.stocks].sort((a, b) => b.turnoverBillion - a.turnoverBillion);
     document.getElementById("stockCards").innerHTML = sortedStocks.map(st => {
-      const isUp = st.chgPct >= 0;
       const mktLabel = st.ex === "otc" ? "上櫃" : "上市";
+
+      // 計算當下漲跌數字（兼容新舊 JSON）
+      const chgNum = (typeof st.chg === "number" && Number.isFinite(st.chg))
+        ? st.chg
+        : (isPositiveNum(st.prevClose) ? +(st.close - st.prevClose).toFixed(2) : null);
+
+      const dirClass = chgNum !== null
+        ? (chgNum > 0 ? "up" : (chgNum < 0 ? "down" : "flat"))
+        : (st.chgPct > 0 ? "up" : (st.chgPct < 0 ? "down" : "flat"));
+
+      const chgNumStr = chgNum !== null
+        ? `${chgNum > 0 ? "+" : ""}${chgNum.toFixed(2)}`
+        : "";
+      const chgPctStr = `${st.chgPct > 0 ? "+" : ""}${Number(st.chgPct).toFixed(2)}%`;
 
       const retailMain = st.retail100Diff !== null && st.retail100Diff !== undefined
         ? formatSignedLots(st.retail100Diff)
@@ -739,10 +766,10 @@
         <div class="st-item">
           <div class="st-row">
             <span><strong>${st.code} ${st.name}</strong><span class="ex-tag">${mktLabel}</span></span>
-            <span>
-              <span style="font-size:0.73rem; color:var(--muted); margin-right:6px;">成交 ${st.turnoverBillion}億</span>
-              <b>${Number(st.close).toFixed(2)}</b>
-              <span class="${isUp ? "up" : "down"}">${isUp ? "+" : ""}${Number(st.chgPct).toFixed(2)}%</span>
+            <span class="price-box">
+              <span style="font-size:0.72rem; color:var(--muted);">成交 ${st.turnoverBillion}億</span>
+              <b style="font-size:0.86rem;">${Number(st.close).toFixed(2)}</b>
+              <span class="${dirClass}">${chgNumStr} (${chgPctStr})</span>
             </span>
           </div>
           <div class="chip-grid">
@@ -845,20 +872,30 @@
   }
 
   // =========================================================================
-  // 6. 近 30 個交易日：收盤價 vs 當日均價 (((最高-最低)/2) + 最低)
+  // 6. 近 30 個交易日：收盤價 vs 當日均價（防呆：缺均價時絕不漏資料或壓扁座標）
   // =========================================================================
   function getDisplayHistory30d() {
     if (!postCloseData || !Array.isArray(postCloseData.history30d)) return [];
-    const list = postCloseData.history30d.map(d => {
-      const hasHL = typeof d.high === "number" && typeof d.low === "number";
-      const dayAvg = typeof d.dayAvg === "number" ? d.dayAvg : (hasHL ? calcDayAvg(d.high, d.low) : null);
-      return { ...d, dayAvg };
-    });
+    const list = postCloseData.history30d
+      .filter(d => d && isPositiveNum(d.close))
+      .map(d => {
+        const high = isPositiveNum(d.high) ? d.high : null;
+        const low = isPositiveNum(d.low) ? d.low : null;
+        const dayAvg = isPositiveNum(d.dayAvg) ? d.dayAvg : calcDayAvg(high, low);
+        return { ...d, high, low, dayAvg };
+      });
 
-    if (liveTaiexPoint && list.length > 0) {
+    if (liveTaiexPoint && isPositiveNum(liveTaiexPoint.close) && list.length > 0) {
       const last = list[list.length - 1];
       if (liveTaiexPoint.date === last.date) {
-        list[list.length - 1] = { ...last, ...liveTaiexPoint };
+        list[list.length - 1] = {
+          ...last,
+          close: liveTaiexPoint.close,
+          diff: liveTaiexPoint.diff,
+          high: liveTaiexPoint.high !== null ? liveTaiexPoint.high : last.high,
+          low: liveTaiexPoint.low !== null ? liveTaiexPoint.low : last.low,
+          dayAvg: liveTaiexPoint.dayAvg !== null ? liveTaiexPoint.dayAvg : last.dayAvg
+        };
       } else if (liveTaiexPoint.date > last.date) {
         list.push(liveTaiexPoint);
         return list.slice(-30);
@@ -872,20 +909,20 @@
     if (!list.length) return;
 
     const latest = list[list.length - 1];
-    const hasLatestAvg = typeof latest.dayAvg === "number";
+    const hasLatestAvg = isPositiveNum(latest.dayAvg);
     const latestGap = hasLatestAvg ? latest.close - latest.dayAvg : null;
 
     document.getElementById("thirtyTitle").textContent =
       `4. ${latest.date} 收盤（${latest.close.toLocaleString("en-US", { minimumFractionDigits: 2 })}）與前 30 個交易日「當日均價」比較`;
 
     if (hasLatestAvg) {
-      const hlStr = (typeof latest.high === "number" && typeof latest.low === "number")
+      const hlStr = (isPositiveNum(latest.high) && isPositiveNum(latest.low))
         ? `（高 ${latest.high.toFixed(2)} / 低 ${latest.low.toFixed(2)}）` : "";
       document.getElementById("thirtyInfo").textContent =
         `${latest.date} 當日均價：${latest.dayAvg.toFixed(2)}${hlStr}｜收盤較均價：${latestGap >= 0 ? "+" : ""}${latestGap.toFixed(2)} 點`;
     } else {
       document.getElementById("thirtyInfo").textContent =
-        "尚未寫入每日最高／最低價（請重跑 GitHub Actions 即可繪出 30 日當日均價線）";
+        `${latest.date} 收盤：${latest.close.toFixed(2)}（尚無當日高低點，僅繪製收盤線，不影響 30 日資料）`;
     }
 
     const wrap = document.getElementById("thirtyWrap");
@@ -903,7 +940,7 @@
     const allPoints = [];
     list.forEach(d => {
       allPoints.push(d.close);
-      if (typeof d.dayAvg === "number") allPoints.push(d.dayAvg);
+      if (isPositiveNum(d.dayAvg)) allPoints.push(d.dayAvg);
     });
     const minV = Math.floor((Math.min(...allPoints) - 300) / 500) * 500;
     const maxV = Math.ceil((Math.max(...allPoints) + 300) / 500) * 500;
@@ -939,20 +976,23 @@
     ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(pad.left, pad.top); ctx.lineTo(pad.left, h - pad.bottom); ctx.lineTo(w - pad.right, h - pad.bottom); ctx.stroke();
 
-    // 1. 繪製「30日每日當日均價」金色虛線
-    let startedAvg = false;
+    // 1. 繪製「30日每日當日均價」金色虛線（缺值自動斷開不亂連 0）
     ctx.save();
     ctx.setLineDash([5, 3]);
     ctx.strokeStyle = "#fbbf24";
     ctx.lineWidth = 1.9;
+    let inSegment = false;
     ctx.beginPath();
     list.forEach((d, i) => {
-      if (typeof d.dayAvg !== "number") return;
+      if (!isPositiveNum(d.dayAvg)) {
+        inSegment = false;
+        return;
+      }
       const px = toX(i), py = toY(d.dayAvg);
-      if (!startedAvg) { ctx.moveTo(px, py); startedAvg = true; }
+      if (!inSegment) { ctx.moveTo(px, py); inSegment = true; }
       else ctx.lineTo(px, py);
     });
-    if (startedAvg) ctx.stroke();
+    ctx.stroke();
     ctx.restore();
 
     // 2. 繪製「30日收盤價」藍色實線
@@ -969,7 +1009,7 @@
       const px = toX(i), py = toY(d.close);
       const isLast = i === lastIdx;
 
-      if (typeof d.dayAvg === "number") {
+      if (isPositiveNum(d.dayAvg)) {
         const ay = toY(d.dayAvg);
         ctx.beginPath(); ctx.arc(px, ay, isLast ? 4 : 1.8, 0, Math.PI * 2);
         ctx.fillStyle = "#fbbf24"; ctx.fill();
@@ -983,7 +1023,7 @@
         ctx.fillStyle = "#fde047"; ctx.font = "bold 10.5px sans-serif"; ctx.textAlign = "right";
         const labelTop = py - 8;
         ctx.fillText(`收 ${d.close.toFixed(2)}`, px - 8, labelTop);
-        if (typeof d.dayAvg === "number") {
+        if (isPositiveNum(d.dayAvg)) {
           ctx.fillStyle = "#fbbf24"; ctx.font = "bold 10px sans-serif";
           ctx.fillText(`均 ${d.dayAvg.toFixed(2)}`, px - 8, labelTop + 14);
         }
@@ -993,12 +1033,12 @@
 
     // 4. 30 日明細核對表
     document.getElementById("auditTableBody").innerHTML = list.slice().reverse().map(d => {
-      const hl = (typeof d.high === "number" && typeof d.low === "number")
+      const hl = (isPositiveNum(d.high) && isPositiveNum(d.low))
         ? `${d.high.toFixed(0)} / ${d.low.toFixed(0)}`
         : "--";
-      const avgCell = typeof d.dayAvg === "number" ? `<strong>${d.dayAvg.toFixed(2)}</strong>` : "--";
+      const avgCell = isPositiveNum(d.dayAvg) ? `<strong>${d.dayAvg.toFixed(2)}</strong>` : "--";
       let gapCell = `<td style="color:var(--muted);">--</td>`;
-      if (typeof d.dayAvg === "number") {
+      if (isPositiveNum(d.dayAvg)) {
         const g = d.close - d.dayAvg;
         gapCell = `<td class="${g >= 0 ? "up" : "down"}">${g >= 0 ? "+" : ""}${g.toFixed(2)}</td>`;
       }
@@ -1075,10 +1115,10 @@
       tip.style.left = Math.min(r.width - 220, Math.max(8, mx - 90)) + "px";
       tip.style.top = Math.max(8, my - 72) + "px";
       let detail = `<b>${it.date}</b><br>收盤：<b>${it.close.toFixed(2)}</b>`;
-      if (typeof it.high === "number" && typeof it.low === "number") {
+      if (isPositiveNum(it.high) && isPositiveNum(it.low)) {
         detail += `<br>高 / 低：${it.high.toFixed(2)} / ${it.low.toFixed(2)}`;
       }
-      if (typeof it.dayAvg === "number") {
+      if (isPositiveNum(it.dayAvg)) {
         const gap = it.close - it.dayAvg;
         detail += `<br>當日均價：<b>${it.dayAvg.toFixed(2)}</b>（收−均 ${gap >= 0 ? "+" : ""}${gap.toFixed(2)}）`;
       }
